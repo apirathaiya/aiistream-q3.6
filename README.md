@@ -91,6 +91,15 @@ curl http://127.0.0.1:8081/v1/chat/completions -H 'Content-Type: application/jso
 Any OpenAI-compatible client can use `http://127.0.0.1:8081/v1` as its base URL. See [`server/README.md`](server/README.md)
 for the API, tool calling, context limits and configuration.
 
+### Chat in the terminal
+
+```bash
+python scripts/chat.py                            # interactive
+git diff | python scripts/chat.py "Review this"   # one answer; piped text is added after the prompt
+```
+
+The script uses the running server, or starts one and stops it on exit. Only the answer goes to stdout.
+
 ### Use it as a coding agent
 
 With the server running, this opens [OpenCode](https://opencode.ai) (installed separately) in the current directory:
