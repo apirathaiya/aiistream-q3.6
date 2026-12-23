@@ -11,6 +11,7 @@ Generated text is never changed, and nothing is written to OpenCode's own config
     scripts/serve.sh                                  # in another terminal
     python scripts/opencode.py                        # interactive
     python scripts/opencode.py run "fix the tests"    # arguments are passed to opencode
+    python scripts/opencode.py --no-think ...         # no reasoning; must be the first argument
 """
 from __future__ import annotations
 
@@ -26,7 +27,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_ID = "qwen3.6-35b-a3b-local"
-REQUEST_FIELDS = {"model", "messages", "stream", "temperature", "max_completion_tokens", "seed", "tools"}
+REQUEST_FIELDS = {"model", "messages", "stream", "temperature", "max_completion_tokens", "seed", "tools",
+                  "chat_template_kwargs"}
 THINK_END = "</think>"
 CHARS_PER_TOKEN = 3  # low on purpose (3.7 measured on an OpenCode prompt): compacting early beats a refused request
 
@@ -75,9 +77,9 @@ def typed_arguments(arguments: str, schema: dict) -> str:
 class ThinkSplitter:
     """Split streamed text at </think>, even when the marker spans several chunks."""
 
-    def __init__(self) -> None:
+    def __init__(self, thinking: bool = True) -> None:
         self.pending = ""
-        self.thinking = True
+        self.thinking = thinking
 
     def feed(self, text: str, last: bool = False) -> tuple[str, str]:
         if not self.thinking:
@@ -96,7 +98,8 @@ class ThinkSplitter:
 def adapt_stream(lines, request: dict, prompt_chars: int):
     """Yield the server's SSE chunks in the form OpenCode expects."""
     schemas = {t["function"]["name"]: t["function"].get("parameters", {}) for t in request.get("tools") or []}
-    splitter, output_chars = ThinkSplitter(), 0
+    splitter = ThinkSplitter(request.get("chat_template_kwargs", {}).get("enable_thinking", True))
+    output_chars = 0
     for line in lines:
         if not line.startswith(b"data: ") or line.strip() == b"data: [DONE]":
             continue
@@ -157,7 +160,7 @@ class Adapter(BaseHTTPRequestHandler):
         pass
 
 
-def opencode_config(adapter_port: int, max_context: int) -> dict:
+def opencode_config(adapter_port: int, max_context: int, thinking: bool = True) -> dict:
     model = f"aiistream/{MODEL_ID}"
     return {
         "enabled_providers": ["aiistream"],
@@ -168,7 +171,8 @@ def opencode_config(adapter_port: int, max_context: int) -> dict:
             "name": "AiiStream",
             "options": {"baseURL": f"http://127.0.0.1:{adapter_port}/v1", "apiKey": "unused", "timeout": False},
             "models": {MODEL_ID: {
-                "name": "Qwen3.6-35B-A3B", "reasoning": True, "tool_call": True,
+                "name": "Qwen3.6-35B-A3B", "reasoning": thinking, "tool_call": True,
+                "options": {} if thinking else {"chat_template_kwargs": {"enable_thinking": False}},
                 "limit": {"context": max_context, "output": max_context // 4},
             }},
         }},
@@ -187,10 +191,12 @@ def main() -> int:
         return 1
     adapter = ThreadingHTTPServer(("127.0.0.1", 0), Adapter)
     threading.Thread(target=adapter.serve_forever, daemon=True).start()
-    content = json.dumps(opencode_config(adapter.server_port, config["max_context"]))
+    args = sys.argv[1:]
+    thinking = args[:1] != ["--no-think"]
+    content = json.dumps(opencode_config(adapter.server_port, config["max_context"], thinking))
     env = {**os.environ, "OPENCODE_CONFIG_CONTENT": content}
     try:
-        return subprocess.run(["opencode", *sys.argv[1:]], env=env).returncode
+        return subprocess.run(["opencode", *(args if thinking else args[1:])], env=env).returncode
     except FileNotFoundError:
         print("opencode is not installed; see https://opencode.ai", file=sys.stderr)
         return 1

@@ -70,12 +70,14 @@ def server(url: str):
         process.wait()
 
 
-def stream(url: str, messages: list[dict], max_tokens: int):
+def stream(url: str, messages: list[dict], max_tokens: int, thinking: bool):
     """Yield (reasoning, answer, finish_reason) for each chunk."""
     body = {"model": MODEL_ID, "messages": messages, "stream": True, "max_completion_tokens": max_tokens}
+    if not thinking:
+        body["chat_template_kwargs"] = {"enable_thinking": False}
     request = urllib.request.Request(f"{url}/v1/chat/completions", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
-    splitter = ThinkSplitter()
+    splitter = ThinkSplitter(thinking)
     try:
         with urllib.request.urlopen(request) as response:
             for line in response:
@@ -93,13 +95,14 @@ def stream(url: str, messages: list[dict], max_tokens: int):
         raise ChatError(f"lost the server: {exc}") from None
 
 
-def ask(url: str, messages: list[dict], max_tokens: int, show_thinking: bool) -> tuple[str, bool]:
+def ask(url: str, messages: list[dict], max_tokens: int, show_thinking: bool,
+        thinking: bool = True) -> tuple[str, bool]:
     """Print one answer as it arrives; return it and whether it is complete."""
     dim, reset = ("\033[2m", "\033[0m") if show_thinking and "NO_COLOR" not in os.environ else ("", "")
     answer, finish = "", None
     note(dim, end="")
     try:
-        for reasoning, text, finish in stream(url, messages, max_tokens):
+        for reasoning, text, finish in stream(url, messages, max_tokens, thinking):
             if show_thinking and reasoning:
                 note(reasoning, end="")
             if not answer:
@@ -127,7 +130,7 @@ def read_message() -> str:
     return text.strip()
 
 
-def interactive(url: str, system: list[dict], max_tokens: int, show_thinking: bool) -> int:
+def interactive(url: str, system: list[dict], max_tokens: int, show_thinking: bool, thinking: bool = True) -> int:
     note(f"/clear forgets the conversation, /bye quits, Ctrl-C stops an answer, {MULTILINE} wraps several lines.")
     messages = list(system)
     while True:
@@ -148,7 +151,7 @@ def interactive(url: str, system: list[dict], max_tokens: int, show_thinking: bo
             continue
         turn = [*messages, {"role": "user", "content": text}]
         try:
-            answer, _ = ask(url, turn, max_tokens, show_thinking)
+            answer, _ = ask(url, turn, max_tokens, show_thinking, thinking)
             if answer:
                 messages = [*turn, {"role": "assistant", "content": answer}]
         except KeyboardInterrupt:
@@ -163,6 +166,7 @@ def main() -> int:
     ap.add_argument("--system", help="system prompt")
     ap.add_argument("--max-tokens", type=int, default=8192, help="limit per answer, reasoning included (default 8192)")
     ap.add_argument("--hide-thinking", action="store_true", help="do not show the model's reasoning")
+    ap.add_argument("--no-think", action="store_true", help="skip the reasoning: faster, may be less accurate")
     a = ap.parse_args()
     piped = "" if sys.stdin.isatty() else sys.stdin.read()
     prompt = "\n\n".join(part for part in (" ".join(a.prompt), piped.strip()) if part)
@@ -170,15 +174,16 @@ def main() -> int:
         ap.error("empty prompt")
 
     system = [{"role": "system", "content": a.system}] if a.system else []
-    show_thinking = sys.stderr.isatty() and not a.hide_thinking
+    show_thinking = sys.stderr.isatty() and not a.hide_thinking and not a.no_think
     url = f"http://127.0.0.1:{json.loads((ROOT / 'server' / 'config.json').read_text())['port']}"
     for sig in (signal.SIGTERM, signal.SIGHUP):  # closing the terminal must also stop a server started here
         signal.signal(sig, lambda *_: sys.exit(1))
     try:
         with server(url):
             if not prompt:
-                return interactive(url, system, a.max_tokens, show_thinking)
-            _, complete = ask(url, [*system, {"role": "user", "content": prompt}], a.max_tokens, show_thinking)
+                return interactive(url, system, a.max_tokens, show_thinking, not a.no_think)
+            messages = [*system, {"role": "user", "content": prompt}]
+            _, complete = ask(url, messages, a.max_tokens, show_thinking, not a.no_think)
             return 0 if complete else 1
     except ChatError as exc:
         note(f"error: {exc}")

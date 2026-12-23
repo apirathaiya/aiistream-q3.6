@@ -61,6 +61,12 @@ class ChatTests(unittest.TestCase):
             self.assertFalse(complete)
             self.assertIn("incomplete", err)
 
+    def test_no_think(self):
+        self.script = [("Hi", None), ("", "stop")]
+        result, out, _ = self.capture(chat.ask, self.url, [{"role": "user", "content": "q"}], 50, False, False)
+        self.assertEqual((result, out), (("Hi", True), "Hi\n"))
+        self.assertFalse(self.requests[0].enable_thinking)
+
     def test_server_error_is_reported(self):
         self.status = 400
         with self.assertRaisesRegex(chat.ChatError, "too long"):

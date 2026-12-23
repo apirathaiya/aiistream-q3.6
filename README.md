@@ -112,6 +112,7 @@ git diff | python scripts/chat.py "Review this"   # one answer; piped text is ad
 ```
 
 The script uses the running server, or starts one and stops it on exit. Only the answer goes to stdout.
+`--no-think` skips the model's reasoning: faster, but it may be less accurate.
 
 ### Use it as a coding agent
 

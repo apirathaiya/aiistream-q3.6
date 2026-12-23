@@ -35,7 +35,7 @@ class ServiceApp:
     def model_id(self) -> str:
         return self.engine.MODEL_ID if hasattr(self.engine, "MODEL_ID") else getattr(self.engine, "model_id", "qwen3.6-35b-a3b-local")
     def prepare(self, chat: ChatRequest, *, allow_long_context: bool) -> PreparedServiceRequest:
-        prepared = self.engine.prepare(chat.messages, tools=chat.tools)
+        prepared = self.engine.prepare(chat.messages, tools=chat.tools, enable_thinking=chat.enable_thinking)
         decision = check_context_policy(
             prompt_tokens=len(prepared.prompt_ids),
             max_completion_tokens=chat.max_completion_tokens,

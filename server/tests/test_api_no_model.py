@@ -25,7 +25,7 @@ class FakeEngine:
     def __init__(self):
         self.prepare_calls = 0
 
-    def prepare(self, messages, tools=None):
+    def prepare(self, messages, tools=None, enable_thinking=True):
         self.prepare_calls += 1
         n = 40000 if messages[0]["content"] == "LONG" else 3
         return SimpleNamespace(messages=messages, prompt_ids=list(range(n)), tools=tools)

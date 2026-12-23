@@ -51,6 +51,11 @@ class ResponseTests(unittest.TestCase):
         self.assertEqual(json.loads(typed_arguments('{"path": "1", "limit": "20"}', READ)), {"path": "1", "limit": 20})
         self.assertEqual(json.loads(typed_arguments('{"limit": "many"}', READ)), {"limit": "many"})
 
+    def test_no_think_stream_is_all_answer(self):
+        request = {"chat_template_kwargs": {"enable_thinking": False}}
+        chunks = list(adapt_stream([sse({"content": "Hi"}), sse({}, "stop")], request, 0))
+        self.assertEqual(chunks[0]["choices"][0]["delta"], {"content": "Hi"})
+
     def test_stream(self):
         lines = [sse({"role": "assistant"}), sse({"content": "hm"}), sse({"tool_calls": [{"index": 0, **CALL}]}),
                  sse({}, "tool_calls"), b"data: [DONE]\n"]

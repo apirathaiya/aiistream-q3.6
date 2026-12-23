@@ -66,7 +66,9 @@ Endpoints:
 - `GET /health` — queue, safety state and latest telemetry.
 
 Supported chat request fields are `model`, `messages`, `stream`, `temperature`,
-`max_completion_tokens`, `seed`, `tools`, plus `n: 1` as a compatibility constraint.
+`max_completion_tokens`, `seed`, `tools`, `chat_template_kwargs`, plus `n: 1` as a compatibility constraint.
+`chat_template_kwargs` accepts only `{"enable_thinking": false}`, the checkpoint template's own switch: the prompt then
+ends with an empty reasoning block and the model answers directly. Without it, prompts are rendered as before.
 Unsupported fields are rejected explicitly; `tool_choice`, `parallel_tool_calls`,
 `stream_options`, `n > 1`, batching, speculative/draft-model controls and
 KV-quantisation controls are out of scope rather than silently ignored.
