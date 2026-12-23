@@ -116,7 +116,7 @@ The script uses the running server, or starts one and stops it on exit. Only the
 
 ### Use it as a coding agent
 
-With the server running, this opens [OpenCode](https://opencode.ai) (installed separately) in the current directory:
+With the server running, this opens [OpenCode](https://opencode.ai) 2 (installed separately) in the current directory:
 
 ```bash
 python scripts/opencode.py
@@ -124,6 +124,23 @@ python scripts/opencode.py
 
 The script adapts OpenCode's requests to the fields the server accepts; the server itself is unchanged. OpenCode asks
 before it edits a file or runs a command. Each step processes the whole conversation again, so short sessions work best.
+
+#### Web pages
+
+If the [Obscura](https://github.com/h4ckf0r0day/obscura) headless browser is on your `PATH`, the agent can also search
+the web, read pages and fill in forms. Nothing else needs configuring. Use a `-stealth` archive from its releases: only
+that build blocks trackers.
+
+- **Approval.** OpenCode asks before it opens a page, clicks, fills in a field or runs JavaScript. Reading the page that is
+  already open needs no approval. Check the URL before you approve: a malicious page can try to make the model send data out.
+- **What leaves your machine.** The sites you open see your IP address, and searches go to DuckDuckGo. The model and the
+  conversation stay local.
+- **Local addresses.** Obscura refuses `localhost`, private networks and `file://`.
+
+With or without Obscura, the launcher allows only the local model and turns off OpenCode's session sharing, update checks
+and model-list downloads. It reads a project's `AGENTS.md` but ignores its `opencode.json`, which could allow cloud models
+again. OpenCode still keeps its session history on your disk. Start it with this script: plain `opencode` uses its own
+configuration and may pick a cloud model.
 
 ## Check the claims on your machine
 

@@ -1,18 +1,21 @@
 """Unit tests for the OpenCode adapter: every adapted request must pass the server's own validation."""
-import json, sys, unittest
+import json, sys, tempfile, unittest
+from fnmatch import fnmatch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "server")]
 from aiistream_server.policy import RequestError, parse_chat_request  # noqa: E402
-from opencode import AGENT, MODEL_ID, ThinkSplitter, adapt_stream, to_server_request, typed_arguments  # noqa: E402
+from opencode import (AGENT, MODEL_ID, ThinkSplitter, adapt_stream, opencode_config, project_instructions,  # noqa: E402
+                      to_server_request, typed_arguments)
 
 READ = {"type": "object", "properties": {"path": {"type": "string"}, "limit": {"type": "integer"}}}
 CALL = {"id": "c1", "type": "function", "function": {"name": "read", "arguments": '{"path": "1", "limit": "20"}'}}
 REQUEST = {
     "model": MODEL_ID, "max_tokens": 100, "stream": True, "stream_options": {"include_usage": True},
     "tool_choice": "auto",
-    "tools": [{"type": "function", "function": {"name": "read", "description": "read a file", "parameters": READ}}],
+    "tools": [{"type": "function", "function": {"name": "read", "description": "read a file", "parameters": READ,
+                                            "strict": False}}],
     "messages": [
         {"role": "system", "content": "s"},
         {"role": "user", "content": [{"type": "text", "text": "a"}, {"type": "text", "text": "b"}]},
@@ -67,9 +70,33 @@ class ResponseTests(unittest.TestCase):
 
 
 class AgentTests(unittest.TestCase):
+    def effect(self, config, action):
+        return [r["effect"] for r in config["agents"]["aiistream"]["permissions"] if fnmatch(action, r["action"])][-1]
+
     def test_edits_and_commands_need_approval(self):
-        self.assertEqual((AGENT["permission"]["edit"], AGENT["permission"]["bash"]), ("ask", "ask"))
-        self.assertNotIn("tools", AGENT)  # OpenCode turns enabled "tools" into "allow", overriding "ask"
+        config = opencode_config(1, 100)
+        self.assertEqual([self.effect(config, a) for a in ("edit", "shell", "webfetch")], ["ask", "ask", "deny"])
+
+    def test_only_the_local_provider_is_allowed(self):
+        self.assertEqual([(p["resource"], p["effect"]) for p in opencode_config(1, 100)["policies"]],
+                         [("*", "deny"), ("aiistream", "allow")])
+
+    def test_browser_is_added_only_when_installed(self):
+        without, config = opencode_config(1, 100), opencode_config(1, 100, obscura="/bin/obscura")
+        self.assertEqual((without["mcp"]["servers"], without["agents"]["aiistream"]), ({}, AGENT))
+        self.assertEqual(config["mcp"]["servers"]["obscura"]["command"][:2], ["/bin/obscura", "mcp"])
+        actions = ("navigate", "evaluate", "markdown", "screenshot")
+        self.assertEqual([self.effect(config, f"obscura_browser_{a}") for a in actions], ["ask", "ask", "allow", "deny"])
+
+    def test_project_instructions_stop_at_the_repository_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, sub = Path(tmp, "repo"), Path(tmp, "repo", "a", "b")
+            sub.mkdir(parents=True)
+            for folder in (Path(tmp), repo, sub):
+                (folder / "AGENTS.md").touch()
+            self.assertEqual(project_instructions(sub), [str(sub / "AGENTS.md")])  # no repository: only this directory
+            (repo / ".git").mkdir()
+            self.assertEqual(project_instructions(sub), [str(repo / "AGENTS.md"), str(sub / "AGENTS.md")])
 
 
 if __name__ == "__main__":
