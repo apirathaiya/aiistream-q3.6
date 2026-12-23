@@ -25,11 +25,12 @@ class ChatRequest:
     max_completion_tokens: int = 256
     seed: int | None = None
     tools: list[dict] | None = None
+    enable_thinking: bool = True
 
 
 ALLOWED_FIELDS = {
     "model", "messages", "stream", "temperature",
-    "max_completion_tokens", "seed", "n", "tools",
+    "max_completion_tokens", "seed", "n", "tools", "chat_template_kwargs",
 }
 def _message_error(index: int, message: str) -> RequestError:
     return RequestError(
@@ -162,6 +163,10 @@ def parse_chat_request(body: object, *, model_id: str) -> ChatRequest:
     seed = body.get("seed")
     if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
         raise RequestError("seed must be an integer or null")
+    template_kwargs = body.get("chat_template_kwargs", {})
+    if (not isinstance(template_kwargs, dict) or set(template_kwargs) - {"enable_thinking"}
+            or not isinstance(template_kwargs.get("enable_thinking", True), bool)):
+        raise RequestError("chat_template_kwargs supports only a boolean enable_thinking")
     return ChatRequest(
         model=model_id,
         messages=messages,
@@ -170,6 +175,7 @@ def parse_chat_request(body: object, *, model_id: str) -> ChatRequest:
         max_completion_tokens=max_tokens,
         seed=seed,
         tools=tools,
+        enable_thinking=template_kwargs.get("enable_thinking", True),
     )
 
 

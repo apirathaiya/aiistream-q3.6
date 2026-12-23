@@ -184,6 +184,17 @@ class PolicyToolTests(unittest.TestCase):
                         self.body([{"role": "user", "content": "u"}], **{field: True}),
                         model_id=MODEL_ID,
                     )
+
+    def test_chat_template_kwargs_accepts_only_enable_thinking(self):
+        body = {"model": MODEL_ID, "messages": [{"role": "user", "content": "q"}]}
+        self.assertTrue(parse_chat_request(body, model_id=MODEL_ID).enable_thinking)
+        off = {**body, "chat_template_kwargs": {"enable_thinking": False}}
+        self.assertFalse(parse_chat_request(off, model_id=MODEL_ID).enable_thinking)
+        for bad in (None, {"enable_thinking": "no"}, {"other": True}):
+            with self.subTest(bad=bad), self.assertRaises(RequestError):
+                parse_chat_request({**body, "chat_template_kwargs": bad}, model_id=MODEL_ID)
+
+
 class CapturingTokenizer:
     def __init__(self):
         self.messages = None
@@ -221,6 +232,13 @@ class PromptRenderingTests(unittest.TestCase):
         self.assertIsInstance(original["tool_calls"][0]["function"]["arguments"], str)
         self.assertEqual(engine.tokenizer.kwargs["tools"], TOOLS)
         self.assertEqual(prepared.tools, TOOLS)
+
+    def test_enable_thinking_reaches_the_template_only_when_off(self):
+        engine = self.engine()
+        engine.prepare([{"role": "user", "content": "q"}])
+        self.assertEqual(engine.tokenizer.kwargs, {"tokenize": True, "add_generation_prompt": True})
+        engine.prepare([{"role": "user", "content": "q"}], enable_thinking=False)
+        self.assertIs(engine.tokenizer.kwargs["enable_thinking"], False)
 
     def test_invalid_or_nonobject_arguments_rejected_clearly(self):
         engine = self.engine()

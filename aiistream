@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# One entry point for the scripts; works from any directory and through a symlink.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+PY="$ROOT/.venv/bin/python"
+[ -x "$PY" ] || PY=python3
+
+usage() {
+  cat <<'EOF'
+usage: aiistream [command] [arguments]
+
+  chat [prompt]   chat in the terminal; starts the server if needed (default command)
+  serve           run only the server, until Ctrl-C
+  code [args]     run OpenCode in the current directory; starts the server if needed
+  status          show the health of the running server
+  help            show this message
+
+Arguments are passed on: "aiistream chat --help" lists the chat options.
+EOF
+}
+
+command="${1:-chat}"
+[ $# -eq 0 ] || shift
+case "$command" in
+  chat) exec "$PY" "$ROOT/scripts/chat.py" "$@" ;;
+  serve) PYTHON="$PY" exec "$ROOT/scripts/serve.sh" ;;
+  code) exec "$PY" "$ROOT/scripts/opencode_session.py" "$@" ;;
+  status)
+    port="$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["port"])' "$ROOT/server/config.json")"
+    curl -fsS -m 5 "http://127.0.0.1:$port/health" || { echo "server not running" >&2; exit 1; }
+    echo ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

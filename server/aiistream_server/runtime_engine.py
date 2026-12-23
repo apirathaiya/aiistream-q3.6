@@ -104,7 +104,7 @@ class RuntimeEngine:
         self.shard.close()
 
     def prepare(self, messages: list[dict],
-                tools: list[dict] | None = None) -> PreparedPrompt:
+                tools: list[dict] | None = None, enable_thinking: bool = True) -> PreparedPrompt:
         template_messages = []
         for message_index, message in enumerate(messages):
             if message.get("role") != "assistant" or "tool_calls" not in message:
@@ -138,6 +138,8 @@ class RuntimeEngine:
         kwargs = {"tokenize": True, "add_generation_prompt": True}
         if tools is not None:
             kwargs["tools"] = tools
+        if not enable_thinking:
+            kwargs["enable_thinking"] = False
         ids = self.tokenizer.apply_chat_template(template_messages, **kwargs)
         return PreparedPrompt(
             messages=messages, prompt_ids=[int(x) for x in ids], tools=tools
