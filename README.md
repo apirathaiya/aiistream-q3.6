@@ -91,6 +91,19 @@ curl http://127.0.0.1:8081/v1/chat/completions -H 'Content-Type: application/jso
 Any OpenAI-compatible client can use `http://127.0.0.1:8081/v1` as its base URL. See [`server/README.md`](server/README.md)
 for the API, tool calling, context limits and configuration.
 
+### One command for everything
+
+```bash
+./aiistream            # chat in the terminal
+./aiistream code       # OpenCode in the current directory
+./aiistream serve      # only the server
+./aiistream status     # is the server running?
+```
+
+`chat` and `code` start the server if it is not running and stop it on exit. The script uses `.venv` if it exists. To
+call it as `aiistream` from any directory, link it into a directory on your `PATH`:
+`ln -s "$PWD/aiistream" ~/.local/bin/aiistream`. The scripts it runs are described below.
+
 ### Chat in the terminal
 
 ```bash
@@ -235,9 +248,10 @@ produce identical tokens.
 ## Layout
 
 ```
+aiistream   one command for the chat, OpenCode and the server
 engine/     the streaming engine (hash-pinned; the server refuses to start if a file changes)
 server/     OpenAI-compatible HTTP server, config and tests
-scripts/    download_model.sh, serve.sh, verify_identity.py, bench.py, make_golden.py
+scripts/    download_model.sh, serve.sh, chat.py, opencode.py, verify_identity.py, bench.py, make_golden.py
 evidence/   identity and benchmark outputs (see evidence/README.md for which were produced with this code)
 model/      downloaded checkpoint and tokenizer (not in git)
 ```

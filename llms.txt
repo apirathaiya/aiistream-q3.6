@@ -21,6 +21,7 @@
 ## Use
 
 - `scripts/serve.sh` starts the server on http://127.0.0.1:8081/v1 (OpenAI-compatible; model id `qwen3.6-35b-a3b-local`).
+- `./aiistream` opens a terminal chat; `./aiistream code` runs the OpenCode coding agent in the current directory. Both start the server if needed.
 - `server/config.json` sets the read mode with `expert_read_path`: `prefetch` (default), `direct` or `parallel`. All three produce identical output.
 
 ## Docs
